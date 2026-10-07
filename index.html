@@ -543,14 +543,15 @@
             const teacher = data.jsxx || {};
             const days = (data.rqazcList || []).slice().sort((left, right) => Number(left.xqj) - Number(right.xqj));
             const lessons = Array.isArray(data.kbList) ? data.kbList.slice() : [];
-            const slotKeys = Array.from(new Set(lessons.map((item) => item.xsdj || item.jcor || item.jc))).sort(compareSlot);
+            const slotKeys = Array.from(new Set(lessons.flatMap(getLessonSlotKeys))).sort(compareSlot);
             const slotLabels = new Map();
 
             lessons.forEach((item) => {
-                const key = item.xsdj || item.jcor || item.jc;
-                if (key && !slotLabels.has(key)) {
-                    slotLabels.set(key, item.jc || (key + "节"));
-                }
+                getLessonSlotKeys(item).forEach((key) => {
+                    if (!slotLabels.has(key)) {
+                        slotLabels.set(key, item.xsdj && item.xsdj.includes(",") ? key + "节" : (item.jc || (key + "节")));
+                    }
+                });
             });
 
             renderMeta(data, teacher, sourceName, lessons, days);
@@ -573,7 +574,7 @@
             const lastDate = days[days.length - 1] ? days[days.length - 1].rq : "-";
             const campus = uniqueValues(lessons.map((item) => item.xqmc)).join(" / ") || "-";
             const rooms = uniqueValues(lessons.map((item) => item.cdmc || item.cdbh)).join("、") || "-";
-            const blocks = uniqueValues(lessons.map((item) => item.xsdj || item.jcor || item.jc)).length;
+            const blocks = uniqueValues(lessons.flatMap(getLessonSlotKeys)).length;
             const items = [
                 ["数据来源", sourceName],
                 ["教师", teacher.XM || lessons[0]?.jsxm || "-"],
@@ -679,12 +680,13 @@
             const map = new Map();
             lessons.forEach((item) => {
                 const day = Number(item.xqj);
-                const slotKey = item.xsdj || item.jcor || item.jc;
-                const groupKey = makeGroupKey(day, slotKey);
-                if (!map.has(groupKey)) {
-                    map.set(groupKey, []);
-                }
-                map.get(groupKey).push(item);
+                getLessonSlotKeys(item).forEach((slotKey) => {
+                    const groupKey = makeGroupKey(day, slotKey);
+                    if (!map.has(groupKey)) {
+                        map.set(groupKey, []);
+                    }
+                    map.get(groupKey).push(item);
+                });
             });
 
             map.forEach((value) => value.sort(compareLesson));
@@ -693,6 +695,13 @@
 
         function makeGroupKey(day, slotKey) {
             return String(day) + "__" + String(slotKey);
+        }
+
+        function getLessonSlotKeys(item) {
+            if (typeof item.xsdj === "string" && item.xsdj.includes(",")) {
+                return Array.from(new Set(item.xsdj.split(",").map((slot) => slot.trim()).filter(Boolean)));
+            }
+            return [item.jcor || item.xsdj || item.jc].filter(Boolean);
         }
 
         function compareLesson(left, right) {
